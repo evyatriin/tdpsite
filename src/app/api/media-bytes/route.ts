@@ -20,11 +20,12 @@ export async function GET(request: NextRequest) {
                 where,
                 include: {
                     user: {
-                        select: { id: true, name: true },
-                        include: {
+                        select: {
+                            id: true,
+                            name: true,
                             leaderProfile: true,
                         },
-                    } as any,
+                    },
                     _count: {
                         select: { comments: true },
                     },
