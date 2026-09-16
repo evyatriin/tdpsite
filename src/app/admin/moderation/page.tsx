@@ -1,9 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { formatDistanceToNow } from 'date-fns';
 import type { Event } from '@/types';
+import ConfirmModal from '@/components/ConfirmModal';
+import Toast from '@/components/Toast';
 
 export default function ModerationPage() {
     const t = useTranslations('admin');
@@ -11,10 +13,13 @@ export default function ModerationPage() {
     const [loading, setLoading] = useState(true);
     const [autoApprove, setAutoApprove] = useState(false);
     const [statusFilter, setStatusFilter] = useState('PENDING');
+    const [processingEventId, setProcessingEventId] = useState<string | null>(null);
+    const [deleteTarget, setDeleteTarget] = useState<Event | null>(null);
+    const [toast, setToast] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
 
-    const fetchEvents = () => {
+    const fetchEvents = useCallback(() => {
         setLoading(true);
-        fetch(`/api/events?status=${statusFilter}&limit=50`)
+        fetch(`/api/admin/events?status=${statusFilter}&limit=50`)
             .then((res) => res.json())
             .then((data) => {
                 setEvents(data.items || []);
@@ -24,7 +29,7 @@ export default function ModerationPage() {
                 console.error('Error fetching events:', err);
                 setLoading(false);
             });
-    };
+    }, [statusFilter]);
 
     const fetchSettings = () => {
         fetch('/api/admin/settings')
@@ -38,29 +43,58 @@ export default function ModerationPage() {
     useEffect(() => {
         fetchEvents();
         fetchSettings();
-    }, [statusFilter]);
+    }, [fetchEvents]);
 
     const updateEventStatus = async (eventId: string, status: 'APPROVED' | 'REJECTED') => {
         try {
-            await fetch(`/api/events/${eventId}`, {
+            setProcessingEventId(eventId);
+            const response = await fetch(`/api/events/${eventId}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ status }),
             });
+            if (!response.ok) {
+                const payload = await response.json().catch(() => null);
+                throw new Error(payload?.error || 'Failed to update event');
+            }
+            setToast({
+                tone: 'success',
+                message: status === 'APPROVED' ? 'Event approved successfully.' : 'Event rejected successfully.',
+            });
             fetchEvents();
         } catch (error) {
             console.error('Error updating event:', error);
+            setToast({
+                tone: 'error',
+                message: error instanceof Error ? error.message : 'Failed to update event',
+            });
+        } finally {
+            setProcessingEventId(null);
         }
     };
 
     const deleteEvent = async (eventId: string) => {
-        if (!confirm('Are you sure you want to delete this event?')) return;
-
         try {
-            await fetch(`/api/events/${eventId}`, { method: 'DELETE' });
+            setProcessingEventId(eventId);
+            const response = await fetch(`/api/events/${eventId}`, { method: 'DELETE' });
+            if (!response.ok) {
+                const payload = await response.json().catch(() => null);
+                throw new Error(payload?.error || 'Failed to delete event');
+            }
+            setToast({
+                tone: 'success',
+                message: 'Event deleted successfully.',
+            });
+            setDeleteTarget(null);
             fetchEvents();
         } catch (error) {
             console.error('Error deleting event:', error);
+            setToast({
+                tone: 'error',
+                message: error instanceof Error ? error.message : 'Failed to delete event',
+            });
+        } finally {
+            setProcessingEventId(null);
         }
     };
 
@@ -82,6 +116,14 @@ export default function ModerationPage() {
 
     return (
         <div>
+            {toast ? (
+                <Toast
+                    tone={toast.tone}
+                    message={toast.message}
+                    onClose={() => setToast(null)}
+                />
+            ) : null}
+
             <h1 className="text-2xl font-bold mb-6">{t('contentModeration')}</h1>
 
             {/* Settings */}
@@ -166,23 +208,26 @@ export default function ModerationPage() {
                                             <button
                                                 onClick={() => updateEventStatus(event.id, 'APPROVED')}
                                                 className="btn btn-sm btn-primary"
+                                                disabled={processingEventId === event.id}
                                             >
-                                                Approve
+                                                {processingEventId === event.id ? 'Updating...' : 'Approve'}
                                             </button>
                                             <button
                                                 onClick={() => updateEventStatus(event.id, 'REJECTED')}
                                                 className="btn btn-sm btn-outline"
+                                                disabled={processingEventId === event.id}
                                             >
-                                                Reject
+                                                {processingEventId === event.id ? 'Updating...' : 'Reject'}
                                             </button>
                                         </>
                                     )}
                                     <button
-                                        onClick={() => deleteEvent(event.id)}
+                                        onClick={() => setDeleteTarget(event)}
                                         className="btn btn-sm"
                                         style={{ background: 'var(--color-error)', color: 'white' }}
+                                        disabled={processingEventId === event.id}
                                     >
-                                        {t('deleteContent')}
+                                        {processingEventId === event.id ? 'Deleting...' : t('deleteContent')}
                                     </button>
                                 </div>
                             </div>
@@ -194,6 +239,30 @@ export default function ModerationPage() {
                     <h3 className="empty-state-title">No {statusFilter.toLowerCase()} events</h3>
                 </div>
             )}
+
+            <ConfirmModal
+                open={Boolean(deleteTarget)}
+                title="Delete event"
+                message={
+                    deleteTarget
+                        ? `Delete "${deleteTarget.title}" permanently? This cannot be undone.`
+                        : ''
+                }
+                confirmLabel="Delete event"
+                cancelLabel="Keep event"
+                tone="danger"
+                busy={processingEventId === deleteTarget?.id}
+                onCancel={() => {
+                    if (processingEventId !== deleteTarget?.id) {
+                        setDeleteTarget(null);
+                    }
+                }}
+                onConfirm={() => {
+                    if (deleteTarget) {
+                        deleteEvent(deleteTarget.id);
+                    }
+                }}
+            />
         </div>
     );
 }

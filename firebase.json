@@ -1,0 +1,32 @@
+{
+  "hosting": {
+    "site": "sensous-prod-1778268660",
+    "public": "public",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "redirects": [
+      {
+        "source": "/telangana",
+        "destination": "/",
+        "type": 302
+      },
+      {
+        "source": "/telangana/**",
+        "destination": "/",
+        "type": 302
+      }
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "run": {
+          "serviceId": "tdpsite",
+          "region": "asia-south1"
+        }
+      }
+    ]
+  }
+}

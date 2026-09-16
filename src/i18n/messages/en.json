@@ -1,6 +1,7 @@
 {
     "nav": {
         "home": "Home",
+        "events": "Events",
         "leaderSpeaks": "Leader Speaks",
         "leaders": "Leaders",
         "login": "Login",
@@ -65,7 +66,10 @@
         },
         "postedBy": "Posted by",
         "on": "on",
-        "viewDetails": "View Details"
+        "viewDetails": "View Details",
+        "browseAll": "Browse all events",
+        "noFilteredResults": "No events matched these filters. Try a different district, constituency, or category.",
+        "backToEvents": "Back to Events"
     },
     "mediaBytes": {
         "title": "Leader Speaks",
@@ -111,7 +115,9 @@
         "addComment": "Add a comment...",
         "postComment": "Post",
         "noComments": "No comments yet",
-        "loginToComment": "Login to comment"
+        "loginToComment": "Login to comment",
+        "submittedForReview": "Submitted for review",
+        "publishedSuccessfully": "Published successfully"
     },
     "admin": {
         "title": "Admin Dashboard",

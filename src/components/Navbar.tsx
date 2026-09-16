@@ -17,6 +17,7 @@ export default function Navbar() {
 
     const navLinks = [
         { href: '/', label: t('home') },
+        { href: '/events', label: t('events') },
         { href: '/leader-speaks', label: t('leaderSpeaks') },
         { href: '/leaders', label: t('leaders') },
     ];

@@ -43,6 +43,23 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
                     return null;
                 }
 
+                const bypassEnabled = process.env.AUTH_BYPASS === 'true' || process.env.DEV_AUTH_BYPASS === 'true';
+                if (bypassEnabled) {
+                    const bypassMobile = process.env.AUTH_BYPASS_MOBILE || '9999900001';
+                    const bypassPassword = process.env.AUTH_BYPASS_PASSWORD || 'demo123';
+                    const bypassName = process.env.AUTH_BYPASS_NAME || 'Local Demo Admin';
+                    const bypassRole = (process.env.AUTH_BYPASS_ROLE || 'ADMIN') as UserRole;
+
+                    if (credentials.mobile === bypassMobile && credentials.password === bypassPassword) {
+                        return {
+                            id: process.env.AUTH_BYPASS_ID || 'local-demo-admin',
+                            mobile: bypassMobile,
+                            role: bypassRole,
+                            name: bypassName,
+                        };
+                    }
+                }
+
                 const user = await prisma.user.findUnique({
                     where: { mobile: credentials.mobile as string },
                 });
@@ -77,9 +94,15 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         },
         async session({ session, token }) {
             if (session.user) {
-                (session.user as any).id = token.id as string;
-                (session.user as any).mobile = token.mobile as string;
-                (session.user as any).role = token.role as UserRole;
+                const userSession = session.user as typeof session.user & {
+                    id: string;
+                    mobile: string;
+                    role: UserRole;
+                };
+
+                userSession.id = token.id as string;
+                userSession.mobile = token.mobile as string;
+                userSession.role = token.role as UserRole;
             }
             return session;
         },

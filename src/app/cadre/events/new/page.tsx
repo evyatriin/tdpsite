@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import type { State, District, Constituency, SocialPlatform } from '@/types';
+import type { EventCategory, State, District, Constituency, SocialPlatform } from '@/types';
 
 export default function CreateEventPage() {
     const { data: session, status } = useSession();
@@ -14,7 +14,7 @@ export default function CreateEventPage() {
 
     const [formData, setFormData] = useState({
         title: '',
-        category: 'OUTREACH' as const,
+        category: 'OUTREACH' as EventCategory,
         description: '',
         state: '',
         district: '',
@@ -153,9 +153,14 @@ export default function CreateEventPage() {
                 throw new Error(result.error || 'Failed to create event');
             }
 
-            router.push('/dashboard');
-        } catch (err: any) {
-            setError(err.message || 'Failed to create event');
+            const result = await res.json();
+            const createdEvent = result.event;
+            const params = new URLSearchParams();
+            if (createdEvent?.id) params.set('eventId', createdEvent.id);
+            if (createdEvent?.status) params.set('status', createdEvent.status);
+            router.push(`/cadre/events/submitted?${params.toString()}`);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Failed to create event');
         } finally {
             setSubmitting(false);
         }
@@ -196,7 +201,7 @@ export default function CreateEventPage() {
                         <select
                             className="form-select"
                             value={formData.category}
-                            onChange={(e) => setFormData({ ...formData, category: e.target.value as any })}
+                            onChange={(e) => setFormData({ ...formData, category: e.target.value as EventCategory })}
                             required
                         >
                             <option value="OUTREACH">{t('categories.OUTREACH')}</option>

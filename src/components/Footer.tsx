@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
 export default function Footer() {
@@ -79,9 +80,10 @@ export default function Footer() {
 
                 {/* Navigation Links */}
                 <div className="footer-nav">
-                    <a href="/" className="footer-link">{t('home')}</a>
-                    <a href="/leader-speaks" className="footer-link">{t('leaderSpeaks')}</a>
-                    <a href="/leaders" className="footer-link">{t('leaders')}</a>
+                    <Link href="/" className="footer-link">{t('home')}</Link>
+                    <Link href="/events" className="footer-link">{t('events')}</Link>
+                    <Link href="/leader-speaks" className="footer-link">{t('leaderSpeaks')}</Link>
+                    <Link href="/leaders" className="footer-link">{t('leaders')}</Link>
                 </div>
 
                 {/* Copyright */}

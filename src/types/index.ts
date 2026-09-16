@@ -7,6 +7,11 @@ export type EventCategory = 'OUTREACH' | 'WELFARE' | 'MEETING' | 'PROTEST' | 'SO
 export type EventStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export type SocialPlatform = 'YOUTUBE' | 'TWITTER' | 'FACEBOOK' | 'INSTAGRAM';
+export type PublishPlatform = 'FACEBOOK_PAGE' | 'INSTAGRAM_BUSINESS';
+export type PublishFormat = 'FEED' | 'STORY' | 'REEL';
+export type SubmissionStatus = 'RECEIVED' | 'TRIAGED' | 'APPROVED' | 'SCHEDULED' | 'REJECTED' | 'RENDERING' | 'READY' | 'PUBLISHING' | 'PUBLISHED' | 'FAILED';
+export type PublishJobStatus = 'QUEUED' | 'SCHEDULED' | 'RENDERING' | 'READY' | 'RETRYING' | 'PUBLISHING' | 'PUBLISHED' | 'FAILED' | 'SKIPPED';
+export type RenderAssetKind = 'POSTER' | 'VIDEO';
 
 export interface User {
     id: string;
@@ -103,6 +108,102 @@ export interface InviteCode {
     used: boolean;
     expiresAt?: Date;
     createdAt: Date;
+}
+
+export interface ContentSubmission {
+    id: string;
+    source: string;
+    title: string;
+    body: string;
+    state?: string;
+    district: string;
+    constituency?: string;
+    contactName?: string;
+    contactMobile?: string;
+    referenceUrl?: string;
+    language: string;
+    tags?: unknown;
+    metadata?: unknown;
+    status: SubmissionStatus;
+    priority: number;
+    createdById?: string;
+    createdAt: Date;
+    updatedAt: Date;
+}
+
+export interface RenderedAsset {
+    id: string;
+    kind: RenderAssetKind;
+    format: string;
+    mimeType: string;
+    url: string;
+    key: string;
+    width?: number;
+    height?: number;
+    durationSeconds?: number;
+    submissionId: string;
+    createdAt: Date;
+}
+
+export interface SocialAccount {
+    id: string;
+    platform: PublishPlatform;
+    label: string;
+    externalId: string;
+    pageAccessToken?: string;
+    pageName?: string;
+    instagramAccountId?: string;
+    notes?: string;
+    isActive: boolean;
+    connectedById?: string;
+    createdAt: Date;
+    updatedAt: Date;
+}
+
+export interface PublishJob {
+    id: string;
+    submissionId: string;
+    socialAccountId?: string;
+    targetKey: string;
+    assetId?: string;
+    platform: PublishPlatform;
+    format: PublishFormat;
+    status: PublishJobStatus;
+    caption?: string;
+    remotePostId?: string;
+    remoteUrl?: string;
+    scheduledFor?: Date;
+    nextAttemptAt?: Date;
+    lastAttemptAt?: Date;
+    publishedAt?: Date;
+    attempts: number;
+    maxRetries: number;
+    lastError?: string;
+    requestPayload?: unknown;
+    responsePayload?: unknown;
+    createdAt: Date;
+    updatedAt: Date;
+}
+
+export interface BotSubmissionInput {
+    source?: string;
+    title: string;
+    body: string;
+    state?: string;
+    district: string;
+    constituency?: string;
+    contactName?: string;
+    contactMobile?: string;
+    referenceUrl?: string;
+    language?: string;
+    metadata?: Record<string, unknown>;
+    tags?: unknown[];
+    priority?: number;
+}
+
+export interface PublishQueueRequest {
+    scheduledFor?: string | Date | null;
+    targetAccountIds?: string[];
 }
 
 // API Response types

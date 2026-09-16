@@ -50,9 +50,9 @@ export default function CreateMediaBytePage() {
                 throw new Error(result.error || 'Failed to create media byte');
             }
 
-            router.push('/dashboard');
-        } catch (err: any) {
-            setError(err.message || 'Failed to create media byte');
+            router.push('/leader/media-bytes/submitted');
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Failed to create media byte');
         } finally {
             setSubmitting(false);
         }

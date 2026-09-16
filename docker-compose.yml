@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${LOCAL_POSTGRES_USER:-tdp}
+      POSTGRES_PASSWORD: ${LOCAL_POSTGRES_PASSWORD:-tdp}
+      POSTGRES_DB: ${LOCAL_POSTGRES_DB:-tdpsite}
+    ports:
+      - "5432:5432"
+    volumes:
+      - tdp_postgres_data:/var/lib/postgresql/data
+
+volumes:
+  tdp_postgres_data:

@@ -41,6 +41,8 @@ model User {
   mediaBytes    MediaByte[]
   comments      Comment[]
   leaderProfile LeaderProfile?
+  contentSubmissions ContentSubmission[]
+  socialAccounts SocialAccount[]
   inviteCodes   InviteCode[]   @relation("CreatedInvites")
   usedInvite    InviteCode?    @relation("UsedInvite", fields: [usedInviteId], references: [id])
   usedInviteId  String?        @unique
@@ -278,4 +280,186 @@ model Constituency {
 
   @@unique([districtId, name])
   @@index([districtId])
+}
+
+// ============================================
+// Bot Submissions, Rendered Assets & Publishing
+// ============================================
+
+enum SubmissionStatus {
+  RECEIVED
+  TRIAGED
+  APPROVED
+  SCHEDULED
+  REJECTED
+  RENDERING
+  READY
+  PUBLISHING
+  PUBLISHED
+  FAILED
+}
+
+enum PublishPlatform {
+  FACEBOOK_PAGE
+  INSTAGRAM_BUSINESS
+}
+
+enum PublishFormat {
+  FEED
+  STORY
+  REEL
+}
+
+enum PublishJobStatus {
+  QUEUED
+  SCHEDULED
+  RENDERING
+  READY
+  RETRYING
+  PUBLISHING
+  PUBLISHED
+  FAILED
+  SKIPPED
+}
+
+enum RenderAssetKind {
+  POSTER
+  VIDEO
+}
+
+enum SocialAccountTokenSource {
+  OAUTH
+  SYSTEM_USER
+  MANUAL
+}
+
+enum MetaTokenStatus {
+  HEALTHY
+  EXPIRING
+  EXPIRED
+  INVALID
+  MISSING
+}
+
+model ContentSubmission {
+  id             String           @id @default(cuid())
+  source         String           @default("bot")
+  title          String
+  body           String           @db.Text
+  state          String?
+  district       String
+  constituency   String?
+  contactName    String?
+  contactMobile  String?
+  referenceUrl   String?
+  language       String           @default("te")
+  tags           Json?
+  metadata       Json?
+  status         SubmissionStatus @default(RECEIVED)
+  priority       Int              @default(0)
+
+  createdBy      User?            @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdById    String?
+
+  assets         RenderedAsset[]
+  publishJobs    PublishJob[]
+
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@index([status])
+  @@index([district, constituency])
+  @@index([createdAt])
+  @@index([priority])
+}
+
+model RenderedAsset {
+  id                 String           @id @default(cuid())
+  kind               RenderAssetKind
+  format             String
+  mimeType           String
+  url                String
+  key                String
+  width              Int?
+  height             Int?
+  durationSeconds    Int?
+
+  submission         ContentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  submissionId       String
+  publishJobs        PublishJob[]
+
+  createdAt          DateTime         @default(now())
+
+  @@index([submissionId])
+  @@index([kind])
+  @@unique([submissionId, kind, format])
+}
+
+model SocialAccount {
+  id                          String                   @id @default(cuid())
+  platform                    PublishPlatform
+  label                       String
+  externalId                  String
+  pageAccessToken             String?
+  pageName                    String?
+  instagramAccountId          String?
+  notes                       String?                  @db.Text
+  isActive                    Boolean                  @default(true)
+  tokenSource                 SocialAccountTokenSource @default(MANUAL)
+  metaUserAccessTokenEncrypted String?                 @db.Text
+  metaUserTokenExpiresAt      DateTime?
+  metaTokenLastCheckedAt      DateTime?
+  metaTokenStatus             MetaTokenStatus          @default(MISSING)
+  metaTokenLastError          String?                  @db.Text
+  metaPageTokenLastSyncedAt   DateTime?
+
+  connectedBy                 User?                    @relation(fields: [connectedById], references: [id], onDelete: SetNull)
+  connectedById               String?
+  publishJobs                 PublishJob[]
+
+  createdAt                   DateTime                 @default(now())
+  updatedAt                   DateTime                 @updatedAt
+
+  @@unique([platform, externalId])
+  @@index([platform, isActive])
+  @@index([tokenSource, metaTokenStatus])
+}
+
+model PublishJob {
+  id                String             @id @default(cuid())
+  submission        ContentSubmission   @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  submissionId      String
+
+  socialAccount     SocialAccount?     @relation(fields: [socialAccountId], references: [id], onDelete: SetNull)
+  socialAccountId   String?
+  targetKey         String             @default("")
+  asset             RenderedAsset?     @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  assetId           String?
+
+  platform          PublishPlatform
+  format            PublishFormat
+  status            PublishJobStatus   @default(QUEUED)
+  caption           String?            @db.Text
+
+  remotePostId      String?
+  remoteUrl         String?
+  scheduledFor      DateTime?
+  nextAttemptAt     DateTime?
+  lastAttemptAt     DateTime?
+  publishedAt       DateTime?
+  attempts          Int                @default(0)
+  maxRetries        Int                @default(3)
+  lastError         String?            @db.Text
+  requestPayload    Json?
+  responsePayload   Json?
+
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@index([submissionId])
+  @@index([socialAccountId])
+  @@index([targetKey])
+  @@index([platform, status])
+  @@index([createdAt])
+  @@unique([submissionId, targetKey, platform, format])
 }

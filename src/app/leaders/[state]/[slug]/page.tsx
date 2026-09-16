@@ -48,8 +48,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function LeaderDetailPage({ params }: PageProps) {
     const { state, slug } = await params;
-    const stateCode = state.toLowerCase();
-    const stateName = STATE_CODE_MAP[stateCode];
+    const stateName = STATE_CODE_MAP[state.toLowerCase()];
 
     if (!stateName) {
         notFound();
@@ -79,5 +78,5 @@ export default async function LeaderDetailPage({ params }: PageProps) {
         notFound();
     }
 
-    return <LeaderDetailClient leader={leader as any} stateCode={stateCode} />;
+    return <LeaderDetailClient leader={leader} />;
 }

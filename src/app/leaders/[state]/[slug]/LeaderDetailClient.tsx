@@ -1,22 +1,40 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { notFound } from 'next/navigation';
-import Link from 'next/link';
-import type { LeaderProfile, User } from '@/types';
+import type { UserRole } from '@/types';
+import Breadcrumbs from '@/components/Breadcrumbs';
 
-interface LeaderProfileData extends LeaderProfile {
-    user: User;
+interface LeaderProfileData {
+    id: string;
+    slug: string;
+    userId: string;
+    photoUrl?: string | null;
+    designation: string;
+    constituency?: string | null;
+    bio?: string | null;
+    socialLinks?: unknown;
+    isVerified: boolean;
+    user: {
+        id: string;
+        name: string;
+        mobile: string;
+        role: UserRole;
+        state?: string | null;
+        district?: string | null;
+        constituency?: string | null;
+        isActive: boolean;
+        canPost: boolean;
+        createdAt: Date;
+    };
 }
 
 interface LeaderDetailClientProps {
     leader: LeaderProfileData;
-    stateCode: string;
 }
 
-export default function LeaderDetailClient({ leader, stateCode }: LeaderDetailClientProps) {
+export default function LeaderDetailClient({ leader }: LeaderDetailClientProps) {
     const t = useTranslations('leaders');
+    const tNav = useTranslations('nav');
 
     const socialLinks = leader.socialLinks as {
         youtube?: string;
@@ -27,11 +45,15 @@ export default function LeaderDetailClient({ leader, stateCode }: LeaderDetailCl
 
     return (
         <div className="leader-profile-page">
-            <div className="leader-profile-header">
-                <Link href="/leaders" className="back-link">
-                    ← {t('backToLeaders')}
-                </Link>
-            </div>
+            <Breadcrumbs
+                items={[
+                    { label: tNav('home'), href: '/' },
+                    { label: t('title'), href: '/leaders' },
+                    { label: leader.user.name },
+                ]}
+                backHref="/leaders"
+                backLabel={t('backToLeaders')}
+            />
 
             <div className="leader-profile-card">
                 <div className="leader-profile-photo-section">

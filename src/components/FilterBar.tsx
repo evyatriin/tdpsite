@@ -21,9 +21,9 @@ export default function FilterBar({ onFilterChange }: FilterBarProps) {
     const [districts, setDistricts] = useState<District[]>([]);
     const [constituencies, setConstituencies] = useState<Constituency[]>([]);
 
-    const [selectedState, setSelectedState] = useState('');
-    const [selectedDistrict, setSelectedDistrict] = useState('');
-    const [selectedConstituency, setSelectedConstituency] = useState('');
+    const [selectedStateId, setSelectedStateId] = useState('');
+    const [selectedDistrictId, setSelectedDistrictId] = useState('');
+    const [selectedConstituencyId, setSelectedConstituencyId] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('');
 
     const categories = [
@@ -44,49 +44,59 @@ export default function FilterBar({ onFilterChange }: FilterBarProps) {
 
     // Fetch districts when state changes
     useEffect(() => {
-        if (selectedState) {
-            fetch(`/api/locations/districts?stateId=${selectedState}`)
-                .then((res) => res.json())
-                .then((data) => setDistricts(data.items || []))
-                .catch(console.error);
-        } else {
-            setDistricts([]);
-        }
-        setSelectedDistrict('');
-        setSelectedConstituency('');
-        setConstituencies([]);
-    }, [selectedState]);
+        if (!selectedStateId) return;
+
+        fetch(`/api/locations/districts?stateId=${selectedStateId}`)
+            .then((res) => res.json())
+            .then((data) => setDistricts(data.items || []))
+            .catch(console.error);
+    }, [selectedStateId]);
 
     // Fetch constituencies when district changes
     useEffect(() => {
-        if (selectedDistrict) {
-            fetch(`/api/locations/constituencies?districtId=${selectedDistrict}`)
-                .then((res) => res.json())
-                .then((data) => setConstituencies(data.items || []))
-                .catch(console.error);
-        } else {
-            setConstituencies([]);
-        }
-        setSelectedConstituency('');
-    }, [selectedDistrict]);
+        if (!selectedDistrictId) return;
+
+        fetch(`/api/locations/constituencies?districtId=${selectedDistrictId}`)
+            .then((res) => res.json())
+            .then((data) => setConstituencies(data.items || []))
+            .catch(console.error);
+    }, [selectedDistrictId]);
 
     // Notify parent of filter changes
     useEffect(() => {
+        const selectedState = states.find((state) => state.id === selectedStateId)?.name;
+        const selectedDistrict = districts.find((district) => district.id === selectedDistrictId)?.name;
+        const selectedConstituency = constituencies.find((constituency) => constituency.id === selectedConstituencyId)?.name;
+
         onFilterChange({
             state: selectedState || undefined,
             district: selectedDistrict || undefined,
             constituency: selectedConstituency || undefined,
             category: selectedCategory || undefined,
         });
-    }, [selectedState, selectedDistrict, selectedConstituency, selectedCategory, onFilterChange]);
+    }, [selectedStateId, selectedDistrictId, selectedConstituencyId, selectedCategory, states, districts, constituencies, onFilterChange]);
+
+    const handleStateChange = (stateId: string) => {
+        setSelectedStateId(stateId);
+        setSelectedDistrictId('');
+        setSelectedConstituencyId('');
+        setDistricts([]);
+        setConstituencies([]);
+    };
+
+    const handleDistrictChange = (districtId: string) => {
+        setSelectedDistrictId(districtId);
+        setSelectedConstituencyId('');
+        setConstituencies([]);
+    };
 
     return (
         <div className="filter-bar">
             <div className="filter-bar-container">
                 <select
                     className="filter-select"
-                    value={selectedState}
-                    onChange={(e) => setSelectedState(e.target.value)}
+                    value={selectedStateId}
+                    onChange={(e) => handleStateChange(e.target.value)}
                 >
                     <option value="">{t('allStates')}</option>
                     {states.map((state) => (
@@ -98,9 +108,9 @@ export default function FilterBar({ onFilterChange }: FilterBarProps) {
 
                 <select
                     className="filter-select"
-                    value={selectedDistrict}
-                    onChange={(e) => setSelectedDistrict(e.target.value)}
-                    disabled={!selectedState}
+                    value={selectedDistrictId}
+                    onChange={(e) => handleDistrictChange(e.target.value)}
+                    disabled={!selectedStateId}
                 >
                     <option value="">{t('allDistricts')}</option>
                     {districts.map((district) => (
@@ -112,9 +122,9 @@ export default function FilterBar({ onFilterChange }: FilterBarProps) {
 
                 <select
                     className="filter-select"
-                    value={selectedConstituency}
-                    onChange={(e) => setSelectedConstituency(e.target.value)}
-                    disabled={!selectedDistrict}
+                    value={selectedConstituencyId}
+                    onChange={(e) => setSelectedConstituencyId(e.target.value)}
+                    disabled={!selectedDistrictId}
                 >
                     <option value="">{t('allConstituencies')}</option>
                     {constituencies.map((constituency) => (

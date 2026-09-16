@@ -1,5 +1,4 @@
 import { notFound } from 'next/navigation';
-import { getTranslations } from 'next-intl/server';
 import prisma from '@/lib/prisma';
 import EventDetailClient from './EventDetailClient';
 
@@ -28,7 +27,6 @@ export async function generateMetadata({ params }: Props) {
 
 export default async function EventDetailPage({ params }: Props) {
     const { id } = await params;
-    const t = await getTranslations('events');
 
     const event = await prisma.event.findUnique({
         where: { id, status: 'APPROVED' },

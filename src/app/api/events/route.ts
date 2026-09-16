@@ -11,10 +11,13 @@ export async function GET(request: NextRequest) {
         const district = searchParams.get('district');
         const constituency = searchParams.get('constituency');
         const category = searchParams.get('category');
-        const status = searchParams.get('status') || 'APPROVED';
+        const requestedStatus = searchParams.get('status');
         const page = parseInt(searchParams.get('page') || '1');
         const limit = parseInt(searchParams.get('limit') || '12');
         const skip = (page - 1) * limit;
+        const session = await auth();
+        const isAdmin = session?.user?.role === 'ADMIN' || session?.user?.role === 'SUPER_ADMIN';
+        const status = requestedStatus && isAdmin ? requestedStatus : 'APPROVED';
 
         const where: Record<string, unknown> = {
             status,

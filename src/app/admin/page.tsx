@@ -17,30 +17,32 @@ export default function AdminDashboardPage() {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        // Fetch quick stats
-        Promise.all([
-            fetch('/api/events?limit=1').then(r => r.json()),
-            fetch('/api/admin/users?limit=1').then(r => r.json()),
-            fetch('/api/events?status=PENDING&limit=1').then(r => r.json()),
-            fetch('/api/media-bytes?limit=1').then(r => r.json()),
-        ]).then(([events, users, pending, mediaBytes]) => {
-            setStats({
-                totalEvents: events.total || 0,
-                totalUsers: users.total || 0,
-                pendingEvents: pending.total || 0,
-                totalMediaBytes: mediaBytes.total || 0,
+        fetch('/api/admin/stats')
+            .then(r => r.json())
+            .then((data) => {
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+                setStats({
+                    totalEvents: data.totalEvents || 0,
+                    totalUsers: data.totalUsers || 0,
+                    pendingEvents: data.pendingEvents || 0,
+                    totalMediaBytes: data.totalMediaBytes || 0,
+                });
+                setLoading(false);
+            })
+            .catch(err => {
+                console.error('Error fetching stats:', err);
+                setLoading(false);
             });
-            setLoading(false);
-        }).catch(err => {
-            console.error('Error fetching stats:', err);
-            setLoading(false);
-        });
     }, []);
 
     const quickActions = [
         { href: '/admin/invites', label: 'Generate Invite', icon: '✉️', color: 'bg-blue-100' },
         { href: '/admin/users', label: 'Manage Users', icon: '👥', color: 'bg-green-100' },
         { href: '/admin/moderation', label: 'Review Content', icon: '📋', color: 'bg-yellow-100' },
+        { href: '/admin/submissions', label: 'District Queue', icon: '📝', color: 'bg-orange-100' },
+        { href: '/admin/social-accounts', label: 'Meta Accounts', icon: '📣', color: 'bg-red-100' },
         { href: '/admin/analytics', label: 'View Analytics', icon: '📊', color: 'bg-purple-100' },
     ];
 

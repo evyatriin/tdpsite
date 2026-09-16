@@ -6,6 +6,7 @@ import { useSession } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
 import { formatDistanceToNow, format } from 'date-fns';
 import ShareButtons from '@/components/ShareButtons';
+import Breadcrumbs from '@/components/Breadcrumbs';
 // Define inline type to match Prisma query result
 interface EventWithRelations {
     id: string;
@@ -39,7 +40,7 @@ export default function EventDetailClient({ event }: Props) {
     const { data: session } = useSession();
     const t = useTranslations('events');
     const tComments = useTranslations('comments');
-    const tCommon = useTranslations('common');
+    const tNav = useTranslations('nav');
 
     const [currentImageIndex, setCurrentImageIndex] = useState(0);
     const [comments, setComments] = useState(event.comments);
@@ -87,6 +88,16 @@ export default function EventDetailClient({ event }: Props) {
 
     return (
         <article className="max-w-4xl mx-auto">
+            <Breadcrumbs
+                items={[
+                    { label: tNav('home'), href: '/' },
+                    { label: t('title'), href: '/events' },
+                    { label: event.title },
+                ]}
+                backHref="/events"
+                backLabel={t('backToEvents')}
+            />
+
             {/* Image Gallery */}
             {event.images.length > 0 && (
                 <div className="image-gallery mb-6">

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
 import EventCard from '@/components/EventCard';
@@ -95,10 +96,13 @@ export default function HomePage() {
           )}
 
           {/* Latest Events */}
-          <section>
-            <div className="section-header">
-              <h2 className="section-title">{t('latestEvents')}</h2>
-            </div>
+            <section>
+              <div className="section-header">
+                <h2 className="section-title">{t('latestEvents')}</h2>
+                <Link href="/events" className="btn btn-outline btn-sm">
+                  {tCommon('viewMore')}
+                </Link>
+              </div>
 
             {loading ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
@@ -128,7 +132,7 @@ export default function HomePage() {
                 </svg>
                 <h3 className="empty-state-title">{tCommon('noResults')}</h3>
                 <p className="empty-state-text">
-                  {tEvents('title')}
+                  {tEvents('noFilteredResults')}
                 </p>
               </div>
             )}

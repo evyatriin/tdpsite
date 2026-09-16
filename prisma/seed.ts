@@ -3,94 +3,94 @@ import bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
 
-async function main() {
-    console.log('🌱 Seeding database...');
+const telanganaDistricts = [
+    {
+        name: 'Hyderabad',
+        nameTE: 'హైదరాబాద్',
+        constituencies: ['Jubilee Hills', 'Khairatabad', 'Secunderabad', 'Nampally', 'Goshamahal'],
+    },
+    {
+        name: 'Rangareddy',
+        nameTE: 'రంగారెడ్డి',
+        constituencies: ['Serilingampally', 'Rajendranagar', 'Chevella', 'Maheshwaram', 'Ibrahimpatnam'],
+    },
+    {
+        name: 'Medchal-Malkajgiri',
+        nameTE: 'మేడ్చల్-మల్కాజిగిరి',
+        constituencies: ['Malkajgiri', 'Medchal', 'Quthbullapur', 'Kukatpally', 'Uppal'],
+    },
+    {
+        name: 'Warangal',
+        nameTE: 'వరంగల్',
+        constituencies: ['Warangal East', 'Warangal West', 'Wardhannapet', 'Parkal', 'Narsampet'],
+    },
+    {
+        name: 'Karimnagar',
+        nameTE: 'కరీంనగర్',
+        constituencies: ['Karimnagar', 'Choppadandi', 'Manakondur', 'Huzurabad', 'Husnabad'],
+    },
+    {
+        name: 'Nizamabad',
+        nameTE: 'నిజామాబాద్',
+        constituencies: ['Nizamabad Urban', 'Nizamabad Rural', 'Bodhan', 'Balkonda', 'Armoor'],
+    },
+    {
+        name: 'Khammam',
+        nameTE: 'ఖమ్మం',
+        constituencies: ['Khammam', 'Palair', 'Madhira', 'Wyra', 'Sathupalli'],
+    },
+    {
+        name: 'Nalgonda',
+        nameTE: 'నల్గొండ',
+        constituencies: ['Nalgonda', 'Munugode', 'Nakrekal', 'Miryalaguda', 'Devarakonda'],
+    },
+    {
+        name: 'Mahabubnagar',
+        nameTE: 'మహబూబ్‌నగర్',
+        constituencies: ['Mahabubnagar', 'Jadcherla', 'Devarkadra', 'Narayanpet', 'Makthal'],
+    },
+    {
+        name: 'Siddipet',
+        nameTE: 'సిద్దిపేట',
+        constituencies: ['Siddipet', 'Dubbak', 'Gajwel', 'Husnabad'],
+    },
+];
 
-    // Create initial app settings
+async function upsertSetting(key: string, value: string) {
     await prisma.appSetting.upsert({
-        where: { key: 'auto_approve_posts' },
-        update: {},
-        create: { key: 'auto_approve_posts', value: 'true' },
+        where: { key },
+        update: { value },
+        create: { key, value },
     });
+}
 
-    console.log('✅ App settings created');
+async function main() {
+    console.log('Seeding Telangana demo data...');
 
-    // Create States
-    const andhraState = await prisma.state.upsert({
-        where: { name: 'Andhra Pradesh' },
-        update: {},
-        create: { name: 'Andhra Pradesh', nameTE: 'ఆంధ్ర ప్రదేశ్' },
+    await upsertSetting('auto_approve_posts', 'false');
+    await upsertSetting('default_state', 'Telangana');
+    await upsertSetting('submission_review_required', 'true');
+
+    await prisma.event.deleteMany({ where: { state: 'Andhra Pradesh' } });
+    await prisma.user.updateMany({
+        where: { state: 'Andhra Pradesh' },
+        data: { state: 'Telangana', district: null, constituency: null },
     });
+    await prisma.state.deleteMany({ where: { name: 'Andhra Pradesh' } });
 
     const telanganaState = await prisma.state.upsert({
         where: { name: 'Telangana' },
-        update: {},
+        update: { nameTE: 'తెలంగాణ' },
         create: { name: 'Telangana', nameTE: 'తెలంగాణ' },
     });
 
-    console.log('✅ States created');
-
-    // Andhra Pradesh Districts
-    const apDistricts = [
-        { name: 'Visakhapatnam', nameTE: 'విశాఖపట్నం' },
-        { name: 'Guntur', nameTE: 'గుంటూరు' },
-        { name: 'Krishna', nameTE: 'కృష్ణా' },
-        { name: 'East Godavari', nameTE: 'తూర్పు గోదావరి' },
-        { name: 'Chittoor', nameTE: 'చిత్తూరు' },
-    ];
-
-    const createdDistricts: Record<string, string> = {};
-
-    for (const districtData of apDistricts) {
-        const district = await prisma.district.upsert({
-            where: {
-                stateId_name: { stateId: andhraState.id, name: districtData.name }
-            },
-            update: {},
-            create: {
-                name: districtData.name,
-                nameTE: districtData.nameTE,
-                stateId: andhraState.id,
-            },
-        });
-        createdDistricts[districtData.name] = district.id;
-
-        // Add constituencies for each district
-        const constituencies = [
-            `${districtData.name} Central`,
-            `${districtData.name} North`,
-            `${districtData.name} South`,
-        ];
-
-        for (const consName of constituencies) {
-            await prisma.constituency.upsert({
-                where: {
-                    districtId_name: { districtId: district.id, name: consName }
-                },
-                update: {},
-                create: {
-                    name: consName,
-                    districtId: district.id,
-                },
-            });
-        }
-    }
-
-    console.log('✅ Andhra Pradesh districts and constituencies created');
-
-    // Telangana Districts (sample)
-    const telanganaDistricts = [
-        { name: 'Hyderabad', nameTE: 'హైదరాబాద్' },
-        { name: 'Rangareddy', nameTE: 'రంగారెడ్డి' },
-        { name: 'Warangal', nameTE: 'వరంగల్' },
-    ];
-
+    const districtIds: Record<string, string> = {};
     for (const districtData of telanganaDistricts) {
         const district = await prisma.district.upsert({
             where: {
-                stateId_name: { stateId: telanganaState.id, name: districtData.name }
+                stateId_name: { stateId: telanganaState.id, name: districtData.name },
             },
-            update: {},
+            update: { nameTE: districtData.nameTE },
             create: {
                 name: districtData.name,
                 nameTE: districtData.nameTE,
@@ -98,257 +98,219 @@ async function main() {
             },
         });
 
-        const constituencies = [`${districtData.name} Urban`, `${districtData.name} Rural`];
-        for (const consName of constituencies) {
+        districtIds[districtData.name] = district.id;
+
+        for (const constituencyName of districtData.constituencies) {
             await prisma.constituency.upsert({
                 where: {
-                    districtId_name: { districtId: district.id, name: consName }
+                    districtId_name: { districtId: district.id, name: constituencyName },
                 },
                 update: {},
                 create: {
-                    name: consName,
+                    name: constituencyName,
                     districtId: district.id,
                 },
             });
         }
     }
+    console.log('Telangana districts and constituencies ready');
 
-    console.log('✅ Telangana districts and constituencies created');
-
-    // ============================================
-    // Create Demo Users with Credentials
-    // ============================================
     const passwordHash = await bcrypt.hash('demo123', 12);
-
-    // Super Admin
-    const superAdmin = await prisma.user.upsert({
-        where: { mobile: '9999900000' },
-        update: {},
-        create: {
-            name: 'Super Admin',
+    const users = [
+        {
             mobile: '9999900000',
-            passwordHash,
-            role: 'SUPER_ADMIN',
-            state: 'Andhra Pradesh',
-            isActive: true,
-            canPost: true,
+            name: 'Telangana Super Admin',
+            role: 'SUPER_ADMIN' as const,
+            district: 'Hyderabad',
+            constituency: 'Jubilee Hills',
         },
-    });
-    console.log('✅ Super Admin created: 9999900000 / demo123');
-
-    // Admin
-    const admin = await prisma.user.upsert({
-        where: { mobile: '9999900001' },
-        update: {},
-        create: {
-            name: 'Demo Admin',
+        {
             mobile: '9999900001',
-            passwordHash,
-            role: 'ADMIN',
-            state: 'Andhra Pradesh',
-            district: 'Visakhapatnam',
-            isActive: true,
-            canPost: true,
+            name: 'State Publishing Admin',
+            role: 'ADMIN' as const,
+            district: 'Hyderabad',
+            constituency: 'Khairatabad',
         },
-    });
-    console.log('✅ Admin created: 9999900001 / demo123');
-
-    // Leader
-    const leader = await prisma.user.upsert({
-        where: { mobile: '9999900002' },
-        update: {},
-        create: {
-            name: 'Demo Leader',
+        {
             mobile: '9999900002',
-            passwordHash,
-            role: 'LEADER',
-            state: 'Andhra Pradesh',
-            district: 'Guntur',
-            constituency: 'Guntur Central',
-            isActive: true,
-            canPost: true,
+            name: 'Hyderabad Sub Admin',
+            role: 'ADMIN' as const,
+            district: 'Hyderabad',
+            constituency: 'Secunderabad',
         },
-    });
+        {
+            mobile: '9999900003',
+            name: 'Warangal Sub Admin',
+            role: 'ADMIN' as const,
+            district: 'Warangal',
+            constituency: 'Warangal East',
+        },
+        {
+            mobile: '9999900004',
+            name: 'Telangana Leader',
+            role: 'LEADER' as const,
+            district: 'Karimnagar',
+            constituency: 'Karimnagar',
+        },
+        {
+            mobile: '9999900005',
+            name: 'Hyderabad Submitter',
+            role: 'CADRE' as const,
+            district: 'Hyderabad',
+            constituency: 'Jubilee Hills',
+        },
+        {
+            mobile: '9999900006',
+            name: 'Nizamabad Submitter',
+            role: 'CADRE' as const,
+            district: 'Nizamabad',
+            constituency: 'Nizamabad Urban',
+        },
+    ];
 
-    // Create leader profile
+    const createdUsers: Record<string, { id: string }> = {};
+    for (const user of users) {
+        createdUsers[user.mobile] = await prisma.user.upsert({
+            where: { mobile: user.mobile },
+            update: {
+                name: user.name,
+                passwordHash,
+                role: user.role,
+                state: 'Telangana',
+                district: user.district,
+                constituency: user.constituency,
+                isActive: true,
+                canPost: true,
+            },
+            create: {
+                name: user.name,
+                mobile: user.mobile,
+                passwordHash,
+                role: user.role,
+                state: 'Telangana',
+                district: user.district,
+                constituency: user.constituency,
+                isActive: true,
+                canPost: true,
+            },
+            select: { id: true },
+        });
+    }
+    console.log('Demo users ready');
+
     await prisma.leaderProfile.upsert({
-        where: { userId: leader.id },
-        update: {},
+        where: { userId: createdUsers['9999900004'].id },
+        update: {
+            slug: 'telangana-leader',
+            designation: 'Telangana Spokesperson',
+            constituency: 'Karimnagar',
+            bio: 'Focused on Telangana cadre coordination, public outreach, and digital communication.',
+            isVerified: true,
+        },
         create: {
-            userId: leader.id,
-            slug: 'demo-leader',
-            designation: 'MLA',
-            constituency: 'Guntur Central',
-            bio: 'Dedicated to serving the people of Guntur with TDP values.',
-            photoUrl: null,
+            userId: createdUsers['9999900004'].id,
+            slug: 'telangana-leader',
+            designation: 'Telangana Spokesperson',
+            constituency: 'Karimnagar',
+            bio: 'Focused on Telangana cadre coordination, public outreach, and digital communication.',
             socialLinks: {
                 youtube: 'https://youtube.com/@TDP',
-                twitter: 'https://twitter.com/JaiTDP',
+                facebook: 'https://facebook.com/TDP',
+                instagram: 'https://instagram.com/tdp',
             },
             isVerified: true,
         },
     });
-    console.log('✅ Leader created: 9999900002 / demo123');
 
-    // Cadres
-    const cadre1 = await prisma.user.upsert({
-        where: { mobile: '9999900003' },
-        update: {},
-        create: {
-            name: 'Demo Cadre 1',
-            mobile: '9999900003',
-            passwordHash,
-            role: 'CADRE',
-            state: 'Andhra Pradesh',
-            district: 'Visakhapatnam',
-            constituency: 'Visakhapatnam Central',
-            isActive: true,
-            canPost: true,
-        },
-    });
-
-    const cadre2 = await prisma.user.upsert({
-        where: { mobile: '9999900004' },
-        update: {},
-        create: {
-            name: 'Demo Cadre 2',
-            mobile: '9999900004',
-            passwordHash,
-            role: 'CADRE',
-            state: 'Andhra Pradesh',
-            district: 'Krishna',
-            constituency: 'Krishna Central',
-            isActive: true,
-            canPost: true,
-        },
-    });
-    console.log('✅ Cadres created: 9999900003, 9999900004 / demo123');
-
-    // ============================================
-    // Create Sample Invite Codes
-    // ============================================
     const inviteCodes = [
-        { code: 'CADRE2024', role: 'CADRE' as const },
-        { code: 'LEADER2024', role: 'LEADER' as const },
-        { code: 'ADMIN2024', role: 'ADMIN' as const },
+        { code: 'TG-CADRE', role: 'CADRE' as const },
+        { code: 'TG-LEADER', role: 'LEADER' as const },
+        { code: 'TG-ADMIN', role: 'ADMIN' as const },
     ];
 
     for (const invite of inviteCodes) {
         await prisma.inviteCode.upsert({
             where: { code: invite.code },
-            update: {},
+            update: { role: invite.role, createdById: createdUsers['9999900000'].id },
             create: {
                 code: invite.code,
                 role: invite.role,
-                createdById: superAdmin.id,
+                createdById: createdUsers['9999900000'].id,
             },
         });
     }
-    console.log('✅ Invite codes created: CADRE2024, LEADER2024, ADMIN2024');
 
-    // ============================================
-    // Create Sample Events
-    // ============================================
-    const sampleEvents = [
-        {
-            title: 'Community Health Camp in Visakhapatnam',
-            category: 'WELFARE' as const,
-            description: 'Free health checkup camp organized for the residents of Visakhapatnam Central constituency. Over 500 people benefited from this initiative.',
-            state: 'Andhra Pradesh',
-            district: 'Visakhapatnam',
-            constituency: 'Visakhapatnam Central',
-            userId: cadre1.id,
-        },
-        {
-            title: 'Youth Awareness Program',
-            category: 'OUTREACH' as const,
-            description: 'Conducted youth awareness program about employment opportunities and skill development in the region.',
-            state: 'Andhra Pradesh',
-            district: 'Visakhapatnam',
-            constituency: 'Visakhapatnam North',
-            userId: cadre1.id,
-        },
-        {
-            title: 'Party Meeting in Krishna District',
-            category: 'MEETING' as const,
-            description: 'Monthly coordination meeting with local party workers to discuss upcoming initiatives and feedback from the community.',
-            state: 'Andhra Pradesh',
-            district: 'Krishna',
-            constituency: 'Krishna Central',
-            userId: cadre2.id,
-        },
-        {
-            title: 'Tree Plantation Drive',
-            category: 'SOCIAL_SERVICE' as const,
-            description: 'Organized a tree plantation drive with volunteers planting over 200 saplings in the local area.',
-            state: 'Andhra Pradesh',
-            district: 'Krishna',
-            constituency: 'Krishna South',
-            userId: cadre2.id,
-        },
-        {
-            title: 'Blood Donation Camp',
-            category: 'WELFARE' as const,
-            description: 'Successful blood donation camp organized in collaboration with local hospitals. 150+ units of blood collected.',
-            state: 'Andhra Pradesh',
-            district: 'Guntur',
-            constituency: 'Guntur Central',
-            userId: cadre1.id,
-        },
-    ];
-
-    for (const eventData of sampleEvents) {
-        await prisma.event.create({
-            data: {
-                ...eventData,
-                status: 'APPROVED',
-                language: 'en',
-            },
+    const existingTelanganaEvents = await prisma.event.count({ where: { state: 'Telangana' } });
+    if (existingTelanganaEvents === 0) {
+        await prisma.event.createMany({
+            data: [
+                {
+                    title: 'Hyderabad community outreach drive',
+                    category: 'OUTREACH',
+                    description: 'Cadre volunteers met local residents in Jubilee Hills and collected public feedback for issue tracking.',
+                    state: 'Telangana',
+                    district: 'Hyderabad',
+                    constituency: 'Jubilee Hills',
+                    userId: createdUsers['9999900005'].id,
+                    status: 'APPROVED',
+                    language: 'en',
+                },
+                {
+                    title: 'Warangal booth coordination meeting',
+                    category: 'MEETING',
+                    description: 'Local teams reviewed booth-level communication plans and social media reporting responsibilities.',
+                    state: 'Telangana',
+                    district: 'Warangal',
+                    constituency: 'Warangal East',
+                    userId: createdUsers['9999900003'].id,
+                    status: 'APPROVED',
+                    language: 'en',
+                },
+                {
+                    title: 'Nizamabad welfare camp report',
+                    category: 'WELFARE',
+                    description: 'District volunteers documented a local welfare support camp and prepared media updates for approval.',
+                    state: 'Telangana',
+                    district: 'Nizamabad',
+                    constituency: 'Nizamabad Urban',
+                    userId: createdUsers['9999900006'].id,
+                    status: 'PENDING',
+                    language: 'en',
+                },
+            ],
         });
     }
-    console.log('✅ Sample events created');
 
-    // ============================================
-    // Create Sample Media Bytes
-    // ============================================
-    const sampleMediaBytes = [
-        {
-            videoUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-            message: 'Message to the people of Andhra Pradesh about our vision for development.',
-            userId: leader.id,
-        },
-    ];
-
-    for (const mbData of sampleMediaBytes) {
+    const existingMediaBytes = await prisma.mediaByte.count({
+        where: { userId: createdUsers['9999900004'].id },
+    });
+    if (existingMediaBytes === 0) {
         await prisma.mediaByte.create({
             data: {
-                ...mbData,
+                videoUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
                 videoType: 'youtube',
+                message: 'Message to Telangana cadre about coordinated digital outreach.',
                 language: 'en',
+                userId: createdUsers['9999900004'].id,
             },
         });
     }
-    console.log('✅ Sample media bytes created');
 
-    console.log('\n🎉 Database seeding completed!\n');
-    console.log('═══════════════════════════════════════════════════════');
-    console.log('                    DEMO CREDENTIALS');
-    console.log('═══════════════════════════════════════════════════════');
     console.log('');
-    console.log('  SUPER ADMIN:  9999900000 / demo123');
-    console.log('  ADMIN:        9999900001 / demo123');
-    console.log('  LEADER:       9999900002 / demo123');
-    console.log('  CADRE 1:      9999900003 / demo123');
-    console.log('  CADRE 2:      9999900004 / demo123');
-    console.log('');
-    console.log('  INVITE CODES: CADRE2024, LEADER2024, ADMIN2024');
-    console.log('');
-    console.log('═══════════════════════════════════════════════════════');
+    console.log('DEMO CREDENTIALS');
+    console.log('SUPER ADMIN:      9999900000 / demo123');
+    console.log('STATE ADMIN:      9999900001 / demo123');
+    console.log('HYD SUB ADMIN:    9999900002 / demo123');
+    console.log('WARANGAL ADMIN:   9999900003 / demo123');
+    console.log('LEADER:           9999900004 / demo123');
+    console.log('SUBMITTER 1:      9999900005 / demo123');
+    console.log('SUBMITTER 2:      9999900006 / demo123');
+    console.log('INVITE CODES:     TG-CADRE, TG-LEADER, TG-ADMIN');
 }
 
 main()
-    .catch((e) => {
-        console.error(e);
+    .catch((error) => {
+        console.error(error);
         process.exit(1);
     })
     .finally(async () => {

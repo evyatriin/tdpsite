@@ -1,9 +1,9 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import prisma from '@/lib/prisma';
 
 // GET /api/analytics - Get analytics dashboard data
-export async function GET(request: NextRequest) {
+export async function GET() {
     try {
         const session = await auth();
 
@@ -101,10 +101,10 @@ export async function GET(request: NextRequest) {
 
         // Events over time (last 30 days, grouped by day)
         const eventsOverTime = await prisma.$queryRaw`
-      SELECT DATE(created_at) as date, COUNT(*) as count
+      SELECT DATE("createdAt") as date, COUNT(*) as count
       FROM "Event"
-      WHERE status = 'APPROVED' AND created_at >= ${thirtyDaysAgo}
-      GROUP BY DATE(created_at)
+      WHERE status = 'APPROVED' AND "createdAt" >= ${thirtyDaysAgo}
+      GROUP BY DATE("createdAt")
       ORDER BY date ASC
     ` as Array<{ date: Date; count: bigint }>;
 

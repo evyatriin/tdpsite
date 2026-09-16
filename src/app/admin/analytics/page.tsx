@@ -30,16 +30,25 @@ export default function AnalyticsPage() {
     const t = useTranslations('analytics');
     const [data, setData] = useState<AnalyticsData | null>(null);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
         fetch('/api/analytics')
-            .then((res) => res.json())
-            .then((data) => {
-                setData(data);
+            .then(async (res) => {
+                const payload = await res.json().catch(() => null);
+                if (!res.ok) {
+                    throw new Error(payload?.error || 'Failed to load analytics');
+                }
+                return payload as AnalyticsData;
+            })
+            .then((payload) => {
+                setData(payload);
+                setError(null);
                 setLoading(false);
             })
             .catch((err) => {
                 console.error('Error fetching analytics:', err);
+                setError(err instanceof Error ? err.message : 'Failed to load analytics');
                 setLoading(false);
             });
     }, []);
@@ -52,9 +61,23 @@ export default function AnalyticsPage() {
         );
     }
 
-    if (!data) {
-        return <div>Failed to load analytics</div>;
+    if (!data || error) {
+        return (
+            <div className="card">
+                <div className="card-body">
+                    <h1 className="text-xl font-semibold mb-2">{t('title')}</h1>
+                    <p className="text-sm text-gray-600">
+                        {error || 'Failed to load analytics'}
+                    </p>
+                </div>
+            </div>
+        );
     }
+
+    const eventsByDistrict = data.eventsByDistrict || [];
+    const eventsOverTime = data.eventsOverTime || [];
+    const topConstituencies = data.topConstituencies || [];
+    const topCadres = data.topCadres || [];
 
     return (
         <div>
@@ -75,7 +98,7 @@ export default function AnalyticsPage() {
                     <div className="stat-label">{t('eventsLast30Days')}</div>
                 </div>
                 <div className="stat-card">
-                    <div className="stat-value">{data.mediaByteViews.toLocaleString()}</div>
+                    <div className="stat-value">{(data.mediaByteViews || 0).toLocaleString()}</div>
                     <div className="stat-label">{t('mediaByteViews')}</div>
                 </div>
             </div>
@@ -86,7 +109,7 @@ export default function AnalyticsPage() {
                     <h3 className="chart-title">{t('eventsByDistrict')}</h3>
                     <div style={{ height: '300px' }}>
                         <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={data.eventsByDistrict.slice(0, 10)} layout="vertical">
+                            <BarChart data={eventsByDistrict.slice(0, 10)} layout="vertical">
                                 <CartesianGrid strokeDasharray="3 3" />
                                 <XAxis type="number" />
                                 <YAxis dataKey="district" type="category" width={100} tick={{ fontSize: 12 }} />
@@ -102,7 +125,7 @@ export default function AnalyticsPage() {
                     <h3 className="chart-title">{t('eventsOverTime')}</h3>
                     <div style={{ height: '300px' }}>
                         <ResponsiveContainer width="100%" height="100%">
-                            <LineChart data={data.eventsOverTime}>
+                            <LineChart data={eventsOverTime}>
                                 <CartesianGrid strokeDasharray="3 3" />
                                 <XAxis dataKey="date" tick={{ fontSize: 10 }} />
                                 <YAxis />
@@ -130,7 +153,7 @@ export default function AnalyticsPage() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {data.topConstituencies.map((item, index) => (
+                                {topConstituencies.map((item, index) => (
                                     <tr key={item.constituency}>
                                         <td>{index + 1}</td>
                                         <td>{item.constituency}</td>
@@ -159,7 +182,7 @@ export default function AnalyticsPage() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {data.topCadres.map((cadre, index) => (
+                                {topCadres.map((cadre, index) => (
                                     <tr key={cadre.id}>
                                         <td>{index + 1}</td>
                                         <td>{cadre.name}</td>
