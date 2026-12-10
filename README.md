@@ -84,6 +84,21 @@ That gives you the seeded demo admin account and sample district data, so the su
 
 ## Telegram Bot
 
+### Broadcast relay (Telegram groups + Facebook)
+
+Approved senders message the bot privately; each message (text, or a photo/video with caption) is copied into every configured group and posted to the connected Facebook page(s). The bot replies with where it was posted.
+
+1. Create a bot with @BotFather and put its token in `.env.local` as `TELEGRAM_BOT_TOKEN`.
+2. Add the bot to each target group (for channels, make it an admin with "Post messages").
+3. Start the app (`npm run dev`) and, in another terminal, the local poller: `npm run telegram:poll` — no public URL needed.
+4. Send `/id` to the bot privately (your user ID) and inside each group (the group's chat ID).
+5. Set `TELEGRAM_BROADCAST_SENDER_IDS` and `TELEGRAM_BROADCAST_CHAT_IDS` in `.env.local`, then restart both processes.
+6. For Facebook, set `META_PAGE_ID` and `META_PAGE_ACCESS_TOKEN` (or connect pages in `/admin/social-accounts`). Set `TELEGRAM_BROADCAST_FACEBOOK=false` to post to Telegram only.
+
+The poller also runs due Facebook publish jobs every minute, so posts spaced out by the safety limits (`PUBLISH_ACCOUNT_COOLDOWN_MINUTES`, default 20) still go out. If the bot has a production webhook set, the poller refuses to start; `--deleteWebhook` removes it (the deployed bot then stops receiving messages until the webhook is set again).
+
+### Structured submissions (webhook)
+
 - Point Telegram webhook traffic at `POST /api/telegram/webhook`
 - Set the webhook with `npm run telegram:set-webhook -- --baseUrl "https://your-domain.com" --secret "$TELEGRAM_WEBHOOK_SECRET"`
 - Or pass the full webhook URL with `--url`

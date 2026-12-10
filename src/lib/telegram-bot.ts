@@ -3,6 +3,14 @@ import { uploadFile } from '@/lib/storage';
 import prisma from '@/lib/prisma';
 import type { BotSubmissionInput } from '@/types';
 import { postBotSubmission } from './bot-client';
+import {
+    formatBroadcastHelp,
+    getBroadcastConfig,
+    hasBroadcastMedia,
+    isBroadcastSender,
+    relayToFacebook,
+    relayToGroups,
+} from './telegram-broadcast';
 
 export interface TelegramChat {
     id: number;
@@ -464,6 +472,67 @@ export async function notifyTelegramAdminChats(text: string) {
     );
 }
 
+async function handleBroadcast(
+    message: TelegramMessage,
+    botToken: string,
+    parsedText: string
+): Promise<TelegramSubmissionResult> {
+    const chatId = message.chat.id;
+    const { groupIds } = getBroadcastConfig();
+
+    if (isLoneCommand(parsedText) && !hasBroadcastMedia(message)) {
+        await sendTelegramMessage(botToken, chatId, formatBroadcastHelp(true));
+        return { success: false, message: 'Unknown command from broadcast sender' };
+    }
+
+    if (!parsedText && !hasBroadcastMedia(message)) {
+        await sendTelegramMessage(botToken, chatId, 'I can relay text, photos and videos. Please send one of those.');
+        return { success: false, message: 'Unsupported message type for broadcast' };
+    }
+
+    const groupResults = await relayToGroups(botToken, message);
+
+    // Download any photo/video so it can be uploaded to Facebook as well.
+    let facebookSummary = '';
+    let submissionId: string | undefined;
+    try {
+        const attachments: TelegramAttachmentRecord[] = [];
+        if (getBroadcastConfig().facebookEnabled) {
+            for (const descriptor of extractAttachmentDescriptors(message)) {
+                attachments.push(await storeTelegramAttachment(botToken, descriptor));
+            }
+        }
+        const facebook = await relayToFacebook({ message, text: parsedText, attachments });
+        facebookSummary = facebook.summary;
+        submissionId = facebook.submissionId;
+    } catch (error) {
+        facebookSummary = `Facebook: not posted — ${error instanceof Error ? error.message : String(error)}`;
+    }
+
+    const okGroups = groupResults.filter((result) => result.ok);
+    const failedGroups = groupResults.filter((result) => !result.ok);
+    const lines = [
+        groupIds.length
+            ? `Telegram: posted to ${okGroups.length}/${groupIds.length} group(s)${okGroups.length ? ` — ${okGroups.map((r) => r.label).join(', ')}` : ''}`
+            : 'Telegram: no groups configured (TELEGRAM_BROADCAST_CHAT_IDS is empty)',
+        ...failedGroups.map((result) => `  ✗ ${result.label}: ${result.error}`),
+        facebookSummary,
+    ].filter(Boolean);
+
+    await sendTelegramMessage(botToken, chatId, lines.join('\n'));
+
+    return {
+        success: okGroups.length > 0 || facebookSummary.includes('posted'),
+        message: lines.join(' | '),
+        submissionId,
+    };
+}
+
+function isLoneCommand(text: string) {
+    // A lone slash-command such as "/foo" (no other content) is treated as a command, not a post.
+    return /^\/\S+$/.test(text.trim());
+}
+
 export async function handleTelegramUpdate(
     update: TelegramUpdate,
     options: {
@@ -488,6 +557,42 @@ export async function handleTelegramUpdate(
     const commandLine = parsedText.split('\n', 1)[0].trim();
     const command = commandLine.startsWith('/') ? commandLine.split(/\s+/, 1)[0].slice(1).split('@')[0].toLowerCase() : null;
     const chatId = message.chat.id;
+
+    // /id works everywhere (including groups) so admins can collect chat and user IDs for setup.
+    if (command === 'id') {
+        const lines = [
+            `Chat ID: ${chatId}`,
+            `Chat type: ${message.chat.type}${message.chat.title ? ` (${message.chat.title})` : ''}`,
+        ];
+        if (message.from?.id) lines.push(`Your user ID: ${message.from.id}`);
+        await sendTelegramMessage(botToken, chatId, lines.join('\n'));
+        return { success: true, message: 'Chat/user IDs sent' };
+    }
+
+    const broadcastConfig = getBroadcastConfig();
+    const broadcastEnabled = broadcastConfig.senderIds.length > 0;
+    const isPrivateChat = message.chat.type === 'private';
+    const isSender = isPrivateChat && isBroadcastSender(message.from?.id);
+    const isLegacyCommand = command === 'submit' || command === 'status';
+
+    // Broadcast target groups: stay silent on ordinary chatter (an admin bot receives every group message).
+    if (!isPrivateChat && !command && broadcastConfig.groupIds.includes(String(chatId))) {
+        return { success: true, message: 'Ignored message in broadcast target group' };
+    }
+
+    if (isPrivateChat && broadcastEnabled && !isLegacyCommand) {
+        if (command === 'help' || command === 'start' || !isSender) {
+            await sendTelegramMessage(botToken, chatId, formatBroadcastHelp(isSender));
+            return { success: isSender, message: isSender ? 'Broadcast help sent' : 'Sender is not approved for broadcasts' };
+        }
+
+        if (!update.message) {
+            await sendTelegramMessage(botToken, chatId, 'Edits are not re-posted. Send a new message to broadcast the corrected version.');
+            return { success: false, message: 'Ignored edited broadcast message' };
+        }
+
+        return handleBroadcast(message, botToken, parsedText);
+    }
 
     if (!isTelegramChatAllowed(chatId)) {
         await sendTelegramMessage(botToken, chatId, 'This Telegram chat is not approved for submissions yet.');

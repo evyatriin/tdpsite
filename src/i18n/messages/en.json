@@ -11,6 +11,7 @@
         "admin": "Admin Panel"
     },
     "common": {
+        "home": "Home",
         "loading": "Loading...",
         "error": "An error occurred",
         "retry": "Retry",

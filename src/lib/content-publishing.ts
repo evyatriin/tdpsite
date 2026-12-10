@@ -16,8 +16,9 @@ const META_PAGE_ID = process.env.META_PAGE_ID || '';
 const META_INSTAGRAM_BUSINESS_ID = process.env.META_INSTAGRAM_BUSINESS_ID || '';
 const NEXT_PUBLIC_APP_URL = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
 const MAX_TARGET_ACCOUNTS_PER_POST = numberFromEnv('PUBLISH_MAX_TARGET_ACCOUNTS', 12);
-const ACCOUNT_POST_COOLDOWN_MINUTES = numberFromEnv('PUBLISH_ACCOUNT_COOLDOWN_MINUTES', 20);
+const ACCOUNT_POST_COOLDOWN_MINUTES = numberFromEnv('PUBLISH_ACCOUNT_COOLDOWN_MINUTES', 20, { allowZero: true });
 const MULTI_ACCOUNT_STAGGER_MINUTES = numberFromEnv('PUBLISH_MULTI_ACCOUNT_STAGGER_MINUTES', 3);
+const MULTI_ACCOUNT_STAGGER_JITTER_SECONDS = numberFromEnv('PUBLISH_MULTI_ACCOUNT_STAGGER_JITTER_SECONDS', 0);
 const FACEBOOK_DAILY_POST_LIMIT = numberFromEnv('PUBLISH_FACEBOOK_DAILY_LIMIT', 24);
 const INSTAGRAM_DAILY_POST_LIMIT = numberFromEnv('PUBLISH_INSTAGRAM_DAILY_LIMIT', 10);
 const DUPLICATE_LOOKBACK_DAYS = numberFromEnv('PUBLISH_DUPLICATE_LOOKBACK_DAYS', 14);
@@ -139,9 +140,12 @@ interface PublishSafetySummary {
     }>;
 }
 
-function numberFromEnv(name: string, fallback: number) {
-    const value = Number(process.env[name]);
-    return Number.isFinite(value) && value > 0 ? value : fallback;
+function numberFromEnv(name: string, fallback: number, options: { allowZero?: boolean } = {}) {
+    const raw = process.env[name];
+    if (raw === undefined || raw.trim() === '') return fallback;
+    const value = Number(raw);
+    if (!Number.isFinite(value)) return fallback;
+    return value > 0 || (options.allowZero && value === 0) ? value : fallback;
 }
 
 function isSubmissionPublishingPaused(metadata: unknown) {
@@ -205,6 +209,27 @@ function slugify(value: string) {
 function toAbsoluteUrl(value: string) {
     if (/^https?:\/\//i.test(value)) return value;
     return new URL(value, NEXT_PUBLIC_APP_URL).toString();
+}
+
+// Facebook fetches media by URL, which fails for files that only exist on this
+// machine (local storage or a localhost app URL). Return the bytes so they can be
+// uploaded directly instead.
+async function readLocallyStoredAsset(value: string): Promise<Buffer | null> {
+    let pathname = value;
+
+    if (/^https?:\/\//i.test(value)) {
+        const parsed = new URL(value);
+        if (!['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)) return null;
+        pathname = parsed.pathname;
+    }
+
+    if (!pathname.startsWith('/uploads/')) return null;
+
+    const publicDir = join(process.cwd(), 'public');
+    const filePath = join(publicDir, decodeURIComponent(pathname));
+    if (!filePath.startsWith(publicDir + '/') || !existsSync(filePath)) return null;
+
+    return readFile(filePath);
 }
 
 function wrapText(text: string, maxChars: number, maxLines: number) {
@@ -290,6 +315,13 @@ function buildLocationLabel(submission: SubmissionPayload) {
 }
 
 function buildCaption(submission: SubmissionPayload) {
+    // Relayed Telegram broadcasts are posted exactly as the sender wrote them.
+    const override = (submission.metadata as { captionOverride?: unknown } | null | undefined)?.captionOverride;
+    if (typeof override === 'string') {
+        // May be empty: a photo/video sent without a caption is posted without one.
+        return override.trim();
+    }
+
     const location = [submission.constituency, submission.district, submission.state]
         .filter(Boolean)
         .join(', ');
@@ -374,24 +406,26 @@ async function buildPublishSafetyPlan(args: {
         ACCOUNT_POST_COOLDOWN_MINUTES + 3,
         batchSize * MULTI_ACCOUNT_STAGGER_MINUTES
     );
+    // Optional random extra gap per page, so posts do not land on an exact clock rhythm.
+    const staggerJitterMs = Math.max(0, MULTI_ACCOUNT_STAGGER_JITTER_SECONDS) * 1000;
+    let jitterOffsetMs = 0;
 
     const normalizedCaption = normalizeCaptionForSafety(args.caption);
     const duplicateLookback = new Date(Date.now() - DUPLICATE_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
     const dailyLookback = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const accountPlan: PublishSafetySummary['accountPlan'] = [];
-    const selectedAccountIds = args.accounts
-        .filter((account) => !account.id.startsWith('__default-'))
-        .map((account) => account.id);
+    // Jobs are keyed by targetKey (= account id) for both database and env-configured pages.
+    const selectedAccountIds = args.accounts.map((account) => account.id);
 
     const recentJobs = selectedAccountIds.length
         ? await prisma.publishJob.findMany({
             where: {
-                socialAccountId: { in: selectedAccountIds },
+                targetKey: { in: selectedAccountIds },
                 createdAt: { gte: duplicateLookback },
                 status: { not: 'SKIPPED' },
             },
             select: {
-                socialAccountId: true,
+                targetKey: true,
                 caption: true,
                 createdAt: true,
                 publishedAt: true,
@@ -405,10 +439,16 @@ async function buildPublishSafetyPlan(args: {
         const batchIndex = Math.floor(index / batchSize);
         const positionInBatch = index % batchSize;
         const batchBaseTime = new Date(args.baseTime.getTime() + batchIndex * batchSpacingMinutes * 60 * 1000);
-        const accountJobs = recentJobs.filter((job) => job.socialAccountId === account.id);
-        const duplicateJob = accountJobs.find(
-            (job) => job.caption && normalizeCaptionForSafety(job.caption) === normalizedCaption
-        );
+        const accountJobs = recentJobs.filter((job) => job.targetKey === account.id);
+        // Empty captions (photo-only posts) and failed attempts never count as duplicates.
+        const duplicateJob = normalizedCaption
+            ? accountJobs.find(
+                (job) =>
+                    job.status !== 'FAILED' &&
+                    job.caption &&
+                    normalizeCaptionForSafety(job.caption) === normalizedCaption
+            )
+            : undefined;
 
         if (duplicateJob) {
             hardBlocks.push(
@@ -433,7 +473,10 @@ async function buildPublishSafetyPlan(args: {
         const cooldownUntil = latestActivityTime
             ? new Date(latestActivityTime.getTime() + ACCOUNT_POST_COOLDOWN_MINUTES * 60 * 1000)
             : null;
-        const staggeredTime = new Date(batchBaseTime.getTime() + positionInBatch * MULTI_ACCOUNT_STAGGER_MINUTES * 60 * 1000);
+        if (index > 0) jitterOffsetMs += Math.round(Math.random() * staggerJitterMs);
+        const staggeredTime = new Date(
+            batchBaseTime.getTime() + positionInBatch * MULTI_ACCOUNT_STAGGER_MINUTES * 60 * 1000 + jitterOffsetMs
+        );
         const plannedTime = cooldownUntil && cooldownUntil > staggeredTime ? cooldownUntil : staggeredTime;
 
         if (cooldownUntil && cooldownUntil > args.baseTime) {
@@ -849,6 +892,43 @@ function getSubmissionStatusFromJobs(
     return 'READY' as const;
 }
 
+// Accounts that only exist in env config (not SocialAccount rows) use ids starting with "__".
+function isVirtualAccountId(id: string) {
+    return id.startsWith('__');
+}
+
+/**
+ * META_PAGES_JSON: Facebook pages kept in env instead of the database. Accepts the raw
+ * Graph API `me/accounts` response ({"data":[...]}) or a plain array of {id, name, access_token}.
+ * Pages are published in the order listed.
+ */
+function getEnvPageAccounts(): MetaAccountRecord[] {
+    const raw = process.env.META_PAGES_JSON;
+    if (!raw?.trim()) return [];
+
+    try {
+        const parsed = JSON.parse(raw) as unknown;
+        const list = Array.isArray(parsed) ? parsed : (parsed as { data?: unknown[] })?.data;
+        if (!Array.isArray(list)) return [];
+
+        return list
+            .map((page) => page as { id?: string | number; name?: string; access_token?: string })
+            .filter((page) => page.id && page.access_token)
+            .map((page) => ({
+                id: `__env-page-${page.id}__`,
+                platform: 'FACEBOOK_PAGE' as const,
+                label: page.name || String(page.id),
+                externalId: String(page.id),
+                pageAccessToken: page.access_token!,
+                pageName: page.name || String(page.id),
+                isActive: true,
+            }));
+    } catch (error) {
+        console.error('Invalid META_PAGES_JSON:', error);
+        return [];
+    }
+}
+
 async function resolveMetaAccounts(targetAccountIds?: string[]) {
     const databaseAccounts = await prisma.socialAccount.findMany({
         where: {
@@ -863,8 +943,8 @@ async function resolveMetaAccounts(targetAccountIds?: string[]) {
         return databaseAccounts as MetaAccountRecord[];
     }
 
-    const fallbackAccounts: MetaAccountRecord[] = [];
-    if (META_PAGE_ACCESS_TOKEN && META_PAGE_ID) {
+    const fallbackAccounts: MetaAccountRecord[] = [...getEnvPageAccounts()];
+    if (fallbackAccounts.length === 0 && META_PAGE_ACCESS_TOKEN && META_PAGE_ID) {
         fallbackAccounts.push({
             id: '__default-facebook-page__',
             platform: 'FACEBOOK_PAGE',
@@ -926,7 +1006,13 @@ async function publishToFacebookPage(args: {
     const endpoint = args.asset.kind === 'VIDEO' ? 'videos' : 'photos';
     const body = new FormData();
     body.append('access_token', token);
-    body.append(args.asset.kind === 'VIDEO' ? 'file_url' : 'url', toAbsoluteUrl(args.asset.url));
+    const localBytes = await readLocallyStoredAsset(args.asset.url);
+    if (localBytes) {
+        const fileName = args.asset.key.split('/').pop() || (args.asset.kind === 'VIDEO' ? 'video.mp4' : 'image.jpg');
+        body.append('source', new Blob([new Uint8Array(localBytes)], { type: args.asset.mimeType }), fileName);
+    } else {
+        body.append(args.asset.kind === 'VIDEO' ? 'file_url' : 'url', toAbsoluteUrl(args.asset.url));
+    }
     body.append(args.asset.kind === 'VIDEO' ? 'description' : 'caption', args.caption);
 
     const response = await fetch(`https://graph.facebook.com/${META_GRAPH_API_VERSION}/${pageId}/${endpoint}`, {
@@ -1088,7 +1174,7 @@ export async function queueSubmissionPublishing(
                 },
             },
             update: {
-                socialAccountId: account.id.startsWith('__default-') ? null : account.id,
+                socialAccountId: isVirtualAccountId(account.id) ? null : account.id,
                 targetKey,
                 assetId: asset?.id || null,
                 caption,
@@ -1112,7 +1198,7 @@ export async function queueSubmissionPublishing(
             },
             create: {
                 submissionId,
-                socialAccountId: account.id.startsWith('__default-') ? null : account.id,
+                socialAccountId: isVirtualAccountId(account.id) ? null : account.id,
                 targetKey,
                 platform,
                 format,
@@ -1194,7 +1280,7 @@ async function processPublishJob(jobId: string) {
     const asset = job.asset;
     const account = job.socialAccount
         ? (job.socialAccount as MetaAccountRecord)
-        : undefined;
+        : getEnvPageAccounts().find((envAccount) => envAccount.id === job.targetKey);
 
     const platform = job.platform;
     const caption = job.caption || buildCaption(job.submission);
